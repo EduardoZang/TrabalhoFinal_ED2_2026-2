@@ -1,0 +1,3 @@
+# Scripts precisam de fim de linha Unix, senão o bash/python não rodam no Linux/WSL
+*.sh text eol=lf
+*.py text eol=lf
