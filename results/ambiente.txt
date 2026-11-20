@@ -1,0 +1,6 @@
+data: 2026-11-20T20:13:35-03:00
+sistema: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+cpu: AMD Ryzen 5 5600G with Radeon Graphics
+compilador: gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+flags: -std=c11 -O2
+argumentos: padrão (--tamanhos 1000,10000,100000 --repeticoes 5 --pacotes 20000 --semente 42)

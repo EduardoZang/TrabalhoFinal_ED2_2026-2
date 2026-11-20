@@ -1,0 +1,5 @@
+tss_demo
+tss_test
+tss_test_asan
+tss_bench
+*.o
