@@ -37,6 +37,9 @@ bool tss_inserir(Classificador *classificador, const Regra *regra);
 /* Remove a regra com os mesmos prefixos e o mesmo id. Devolve false se ela não estiver lá. */
 bool tss_remover(Classificador *classificador, const Regra *regra);
 
+/* O algoritmo básico do artigo: consulta todas as tuplas. */
+const Regra *tss_classificar_basico(const Classificador *classificador, const Pacote *pacote, size_t *consultas);
+
 /* A regra que vence para o pacote, ou NULL. Se `consultas` não for NULL, soma quantas
  * tabelas hash foram consultadas. */
 const Regra *tss_classificar(const Classificador *classificador, const Pacote *pacote, size_t *consultas);

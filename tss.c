@@ -251,7 +251,8 @@ static bool contem_tamanho(uint64_t tamanhos, int tamanho)
 }
 
 static const Regra *classificar(const Classificador *classificador, const Pacote *pacote,
-                                uint64_t tamanhos_origem, uint64_t tamanhos_destino, size_t *consultas)
+                                uint64_t tamanhos_origem, uint64_t tamanhos_destino,
+                                bool parar_cedo, size_t *consultas)
 {
     const Regra *melhor = NULL;
 
@@ -260,7 +261,7 @@ static const Regra *classificar(const Classificador *classificador, const Pacote
 
         /* As tuplas estão em ordem de melhor_prioridade, então nenhuma das próximas vence.
          * É > e não >=: no empate de prioridade, uma regra de id menor ainda pode vencer. */
-        if (melhor != NULL && tupla->melhor_prioridade > melhor->prioridade)
+        if (parar_cedo && melhor != NULL && tupla->melhor_prioridade > melhor->prioridade)
             break;
 
         if (!contem_tamanho(tamanhos_origem, tupla->tamanho_origem) ||
@@ -283,7 +284,13 @@ static const Regra *classificar(const Classificador *classificador, const Pacote
 
 const Regra *tss_classificar(const Classificador *classificador, const Pacote *pacote, size_t *consultas)
 {
-    return classificar(classificador, pacote, TODOS_OS_TAMANHOS, TODOS_OS_TAMANHOS, consultas);
+    return classificar(classificador, pacote, TODOS_OS_TAMANHOS, TODOS_OS_TAMANHOS, true, consultas);
+}
+
+/* O algoritmo do artigo, sem as otimizações: consulta todas as tuplas, sem parar cedo. */
+const Regra *tss_classificar_basico(const Classificador *classificador, const Pacote *pacote, size_t *consultas)
+{
+    return classificar(classificador, pacote, TODOS_OS_TAMANHOS, TODOS_OS_TAMANHOS, false, consultas);
 }
 
 const Regra *tss_classificar_com_poda(const Classificador *classificador, const Pacote *pacote, size_t *consultas)
@@ -291,7 +298,7 @@ const Regra *tss_classificar_com_poda(const Classificador *classificador, const 
     uint64_t tamanhos_origem = trie_tamanhos_que_casam(classificador->trie_origem, pacote->origem);
     uint64_t tamanhos_destino = trie_tamanhos_que_casam(classificador->trie_destino, pacote->destino);
 
-    return classificar(classificador, pacote, tamanhos_origem, tamanhos_destino, consultas);
+    return classificar(classificador, pacote, tamanhos_origem, tamanhos_destino, true, consultas);
 }
 
 /* ---------- Invariantes ---------- */

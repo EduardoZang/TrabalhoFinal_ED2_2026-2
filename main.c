@@ -77,17 +77,17 @@ static void mostrar_busca(const Classificador *classificador, const Pacote *paco
 static bool demonstrar_exemplo(void)
 {
     Regra regras[] = {
-        criar_regra(1, 1, "10.1.0.0/16",   "192.168.1.0/24"),
-        criar_regra(2, 2, "10.0.0.0/8",    "192.168.0.0/16"),
-        criar_regra(3, 3, "10.1.2.0/24",   "192.168.1.0/24"),
-        criar_regra(4, 4, "0.0.0.0/0",     "192.168.1.10/32"),
-        criar_regra(5, 5, "172.16.0.0/16", "192.168.1.0/24"),
+        criar_regra(0, 30, "10.0.0.0/8",  "0.0.0.0/0"),
+        criar_regra(1, 20, "10.1.0.0/16", "192.168.1.0/24"),
+        criar_regra(2, 25, "10.2.0.0/16", "192.168.1.0/24"),
+        criar_regra(3, 10, "10.1.2.0/24", "192.168.0.0/16"),
+        criar_regra(4, 40, "0.0.0.0/0",   "0.0.0.0/0"),
     };
     Pacote pacotes[] = {
+        criar_pacote("10.1.9.9",   "192.168.1.10"),
         criar_pacote("10.1.2.3",   "192.168.1.10"),
-        criar_pacote("172.16.5.5", "192.168.1.10"),
-        criar_pacote("10.9.9.9",   "192.168.7.7"),
-        criar_pacote("8.8.8.8",    "1.1.1.1"),
+        criar_pacote("10.2.0.5",   "8.8.8.8"),
+        criar_pacote("172.16.0.1", "192.168.1.1"),
     };
     size_t num_regras = sizeof regras / sizeof regras[0];
     size_t num_pacotes = sizeof pacotes / sizeof pacotes[0];
@@ -123,9 +123,11 @@ static bool demonstrar_exemplo(void)
         printf("\nPacote %s -> %s\n", texto_origem, texto_destino);
         mostrar_busca(&classificador, pacote);
 
+        size_t consultas_basico = 0;
         size_t consultas = 0;
         size_t consultas_com_poda = 0;
         size_t comparacoes = 0;
+        const Regra *pelo_basico = tss_classificar_basico(&classificador, pacote, &consultas_basico);
         const Regra *pelo_tss = tss_classificar(&classificador, pacote, &consultas);
         const Regra *pela_poda = tss_classificar_com_poda(&classificador, pacote, &consultas_com_poda);
         const Regra *pela_linear = linear_classificar(&lista, pacote, &comparacoes);
@@ -135,10 +137,11 @@ static bool demonstrar_exemplo(void)
         else
             printf("  vencedora: R%d\n", pelo_tss->id);
 
-        printf("  TSS: %zu consulta(s) | com poda: %zu | linear: %zu comparação(ões)\n",
-               consultas, consultas_com_poda, comparacoes);
+        printf("  TSS básico: %zu consulta(s) | parando cedo: %zu | com poda: %zu | linear: %zu comparação(ões)\n",
+               consultas_basico, consultas, consultas_com_poda, comparacoes);
 
-        if (id_ou_nada(pelo_tss) != id_ou_nada(pela_linear) || id_ou_nada(pela_poda) != id_ou_nada(pela_linear)) {
+        if (id_ou_nada(pelo_basico) != id_ou_nada(pela_linear) || id_ou_nada(pelo_tss) != id_ou_nada(pela_linear) ||
+            id_ou_nada(pela_poda) != id_ou_nada(pela_linear)) {
             printf("  ERRO: os métodos discordam\n");
             tudo_certo = false;
         }
