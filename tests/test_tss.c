@@ -3,7 +3,8 @@
     1. Exemplo dos slides (5 regras, 4 tuplas, consultas 4/2/1).
     2. Casos-limite: vazio, /0, /32, regras repetidas, empates, remoções, entradas inválidas,
        redimensionamento da hash.
-    3. Teste diferencial: as três versões do TSS contra a busca linear, com inserções e
+    3. Extensão: remover regras apaga os nós da trie que ficam vazios.
+    4. Teste diferencial: as três versões do TSS contra a busca linear, com inserções e
        remoções aleatórias, conferindo as invariantes no caminho.
  */
 
@@ -125,7 +126,7 @@ static void teste_vazio(void)
     CONFERIR(!tss_remover(&c, &r));
 
     tss_liberar(&c);
-    tss_liberar(&c);  /* liberar duas vezes não pode quebrar */
+    tss_liberar(&c);  //liberar duas vezes não pode quebrar
     printf("[ok] classificador vazio\n");
 }
 
@@ -139,7 +140,7 @@ static void teste_padrao_e_exato(void)
     CONFERIR(tss_inserir(&c, &host));
 
     esperar(&c, pacote("10.0.0.1", "10.0.0.2"), 1);
-    esperar(&c, pacote("10.0.0.1", "10.0.0.3"), 0);  /* um bit diferente: só a padrão */
+    esperar(&c, pacote("10.0.0.1", "10.0.0.3"), 0);  //um bit diferente: só a padrão
     esperar(&c, pacote("10.0.0.0", "10.0.0.2"), 0);
     esperar(&c, pacote("255.255.255.255", "0.0.0.0"), 0);
     CONFERIR(tss_verificar(&c));
@@ -162,7 +163,7 @@ static void teste_repetidas_e_empates(void)
     CONFERIR(c.num_tuplas == 1 && c.num_regras == 3);
 
     Pacote p = pacote("10.9.9.9", "1.1.1.1");
-    esperar(&c, p, 3); // empate de prioridade: vence o menor id 
+    esperar(&c, p, 3);  // empate de prioridade: vence o menor id
 
     CONFERIR(tss_remover(&c, &b));
     CONFERIR(tss_verificar(&c));
@@ -170,10 +171,11 @@ static void teste_repetidas_e_empates(void)
 
     CONFERIR(tss_remover(&c, &d));
     CONFERIR(tss_verificar(&c));
-    CONFERIR(c.tuplas[0].melhor_prioridade == 50); // recalculada na remoção
+    CONFERIR(c.tuplas[0].melhor_prioridade == 50);  // recalculada na remoção
     esperar(&c, p, 7);
     tss_liberar(&c);
 
+    // Empate entre tuplas: parar cedo não pode pular a outra tupla, que tem id menor.
     CONFERIR(tss_iniciar(&c));
     Regra x = regra(9, 80, "10.0.0.0/8",  "0.0.0.0/0");
     Regra y = regra(3, 80, "10.1.0.0/16", "0.0.0.0/0");
@@ -203,7 +205,7 @@ static void teste_remocoes(void)
     CONFERIR(tss_remover(&c, &a));
     CONFERIR(!tss_remover(&c, &a));
     CONFERIR(tss_remover(&c, &b));
-    CONFERIR(c.num_tuplas == 0 && c.num_regras == 0);  /* tuplas vazias somem */
+    CONFERIR(c.num_tuplas == 0 && c.num_regras == 0);  //tuplas vazias somem
     CONFERIR(tss_verificar(&c));
     esperar(&c, pacote("10.1.1.1", "1.1.1.1"), -1);
 
@@ -269,6 +271,60 @@ static void teste_redimensionamento(void)
     printf("[ok] redimensionamento da hash (%d regras numa tupla)\n", n);
 }
 
+//Extensão: nós vazios da trie
+
+static size_t contar_nos(const NoTrie *no)
+{
+    if (no == NULL) return 0;
+    return 1 + contar_nos(no->filhos[0]) + contar_nos(no->filhos[1]);
+}
+
+static void teste_extensao_trie(void)
+{
+    Classificador c;
+    CONFERIR(tss_iniciar(&c));
+    CONFERIR(contar_nos(c.trie_origem) == 1 && contar_nos(c.trie_destino) == 1);
+
+    // Duas regras que dividem o começo do caminho na trie de origem.
+    Regra curta = regra(0, 1, "10.0.0.0/8",  "0.0.0.0/0");
+    Regra longa = regra(1, 2, "10.1.0.0/16", "0.0.0.0/0");
+    CONFERIR(tss_inserir(&c, &curta));
+    CONFERIR(tss_inserir(&c, &longa));
+    CONFERIR(contar_nos(c.trie_origem) == 17);  // raiz + 16 níveis
+    CONFERIR(contar_nos(c.trie_destino) == 1);  // os dois destinos são /0: ficam na raiz
+
+    // Remover a /16 apaga só o trecho dela; o caminho da /8 continua.
+    CONFERIR(tss_remover(&c, &longa));
+    CONFERIR(contar_nos(c.trie_origem) == 9);   // raiz + 8 níveis
+    esperar(&c, pacote("10.1.2.3", "1.1.1.1"), 0);
+
+    CONFERIR(tss_remover(&c, &curta));
+    CONFERIR(contar_nos(c.trie_origem) == 1);
+    CONFERIR(tss_verificar(&c));
+    tss_liberar(&c);
+
+    // Mil regras aleatórias: depois de remover todas, cada trie volta a ter só a raiz.
+    const size_t n = 1000;
+    Regra *regras = malloc(n * sizeof *regras);
+    if (regras == NULL) exit(2);
+    Gerador g;
+    gerador_semear(&g, 2026);
+    gerar_regras(regras, n, DIST_UNIFORME, &g);
+
+    CONFERIR(tss_iniciar(&c));
+    for (size_t i = 0; i < n; i++)
+        CONFERIR(tss_inserir(&c, &regras[i]));
+    CONFERIR(contar_nos(c.trie_origem) > 1000);
+    for (size_t i = 0; i < n; i++)
+        CONFERIR(tss_remover(&c, &regras[i]));
+    CONFERIR(contar_nos(c.trie_origem) == 1 && contar_nos(c.trie_destino) == 1);
+    CONFERIR(tss_verificar(&c));
+
+    tss_liberar(&c);
+    free(regras);
+    printf("[ok] extensão: remover regras apaga os nós vazios da trie\n");
+}
+
 //Teste diferencial
 
 static void teste_diferencial(Distribuicao distribuicao, uint64_t semente, size_t n, size_t pacotes)
@@ -331,6 +387,7 @@ int main(void)
     teste_padrao_e_exato();
     teste_repetidas_e_empates();
     teste_remocoes();
+    teste_extensao_trie();
     teste_entradas();
     teste_redimensionamento();
 
