@@ -6,7 +6,7 @@
 /* Um bit para cada tamanho de prefixo possível, de 0 a 32. */
 #define TODOS_OS_TAMANHOS ((1ULL << 33) - 1)
 
-/* ---------- Tries ---------- */
+//Tries
 
 /* posicao 0 é o bit mais à esquerda do endereço. */
 static int bit_do_endereco(uint32_t endereco, int posicao)
@@ -31,17 +31,28 @@ static NoTrie *trie_criar_caminho(NoTrie *raiz, Prefixo prefixo)
     return no;
 }
 
-static NoTrie *trie_encontrar(NoTrie *raiz, Prefixo prefixo)
-{
-    NoTrie *no = raiz;
+/* Desce até o nó do prefixo e, se `descontar`, tira uma regra dele. Na volta, apaga
+   cada nó que ficou sem regras e sem filhos. Devolve true se `no` ficou vazio, para
+   quem chamou poder apagá-lo. Quem chama nunca apaga a raiz. */
 
-    for (int posicao = 0; posicao < prefixo.tamanho && no != NULL; posicao++) {
-        no = no->filhos[bit_do_endereco(prefixo.endereco, posicao)];
+static bool trie_remover(NoTrie *no, Prefixo prefixo, int posicao, bool descontar)
+{
+    if (posicao == prefixo.tamanho) {
+        if (descontar)
+            no->num_regras--;
+    } else {
+        int bit = bit_do_endereco(prefixo.endereco, posicao);
+        NoTrie *filho = no->filhos[bit];
+
+        if (filho != NULL && trie_remover(filho, prefixo, posicao + 1, descontar)) {
+            free(filho);
+            no->filhos[bit] = NULL;
+        }
     }
-    return no;
+    return no->num_regras == 0 && no->filhos[0] == NULL && no->filhos[1] == NULL;
 }
 
-/* Liga o bit de cada tamanho em que existe pelo menos uma regra cujo prefixo contém o endereço. */
+// Liga o bit de cada tamanho em que existe pelo menos uma regra cujo prefixo contém o endereço.
 static uint64_t trie_tamanhos_que_casam(const NoTrie *raiz, uint32_t endereco)
 {
     uint64_t tamanhos = 0;
@@ -74,7 +85,17 @@ static size_t trie_contar_regras(const NoTrie *no)
     return no->num_regras + trie_contar_regras(no->filhos[0]) + trie_contar_regras(no->filhos[1]);
 }
 
-/* ---------- Tuplas ---------- */
+//Todo nó, menos a raiz, tem pelo menos uma regra ou um filho.
+
+static bool trie_sem_nos_vazios(const NoTrie *no, bool eh_raiz)
+{
+    if (no == NULL) return true;
+
+    if (!eh_raiz && no->num_regras == 0 && no->filhos[0] == NULL && no->filhos[1] == NULL)
+        return false;
+
+    return trie_sem_nos_vazios(no->filhos[0], false) && trie_sem_nos_vazios(no->filhos[1], false);
+} 
 
 static Tupla *encontrar_tupla(const Classificador *classificador, int tamanho_origem, int tamanho_destino)
 {
@@ -99,7 +120,8 @@ static bool crescer(Classificador *classificador)
     return true;
 }
 
-/* A tupla nova entra no fim, ainda vazia. */
+//A tupla nova entra no fim, ainda vazia
+
 static Tupla *criar_tupla(Classificador *classificador, int tamanho_origem, int tamanho_destino)
 {
     if (classificador->num_tuplas == classificador->capacidade_tuplas && !crescer(classificador))
@@ -115,7 +137,8 @@ static Tupla *criar_tupla(Classificador *classificador, int tamanho_origem, int 
     return tupla;
 }
 
-/* Tira a tupla do vetor e puxa as seguintes uma casa para trás, mantendo a ordem. */
+//Tira a tupla do vetor e puxa as seguintes uma casa para trás, mantendo a ordem
+
 static void remover_tupla(Classificador *classificador, Tupla *tupla)
 {
     size_t indice = (size_t)(tupla - classificador->tuplas);
@@ -155,7 +178,7 @@ static void recalcular_melhor_prioridade(Tupla *tupla)
     tabela_percorrer(&tupla->tabela, guardar_menor_prioridade, &tupla->melhor_prioridade);
 }
 
-/* ---------- Classificador ---------- */
+//Classificador
 
 bool tss_iniciar(Classificador *classificador)
 {
@@ -191,24 +214,39 @@ void tss_liberar(Classificador *classificador)
     classificador->num_regras = 0;
 }
 
+// Apaga os nós vazios que trie_criar_caminho deixou, sem descontar regra nenhuma
+
+static void desfazer_caminhos(Classificador *classificador, const Regra *regra)
+{
+    trie_remover(classificador->trie_origem, regra->origem, 0, false);
+    trie_remover(classificador->trie_destino, regra->destino, 0, false);
+}
+
 bool tss_inserir(Classificador *classificador, const Regra *regra)
 {
     /* Os caminhos nas tries são criados antes de tudo. Se faltar memória depois,
-     * eles ficam com zero regras e não atrapalham a busca. */
+       desfazer_caminhos apaga os nós que ficaram vazios. */
     NoTrie *no_origem = trie_criar_caminho(classificador->trie_origem, regra->origem);
     NoTrie *no_destino = trie_criar_caminho(classificador->trie_destino, regra->destino);
 
-    if (no_origem == NULL || no_destino == NULL) return false;
+    if (no_origem == NULL || no_destino == NULL) {
+        desfazer_caminhos(classificador, regra);
+        return false;
+    }
 
     Tupla *tupla = encontrar_tupla(classificador, regra->origem.tamanho, regra->destino.tamanho);
     if (tupla == NULL) {
         tupla = criar_tupla(classificador, regra->origem.tamanho, regra->destino.tamanho);
-        if (tupla == NULL) return false;
+        if (tupla == NULL) {
+            desfazer_caminhos(classificador, regra);
+            return false;
+        }
     }
 
     if (!tabela_inserir(&tupla->tabela, regra)) {
         if (tupla->tabela.num_regras == 0)
             remover_tupla(classificador, tupla);
+        desfazer_caminhos(classificador, regra);
         return false;
     }
 
@@ -231,9 +269,10 @@ bool tss_remover(Classificador *classificador, const Regra *regra)
     if (!tabela_remover(&tupla->tabela, regra->origem.endereco, regra->destino.endereco, regra->id, NULL))
         return false;
 
-    /* Os nós com zero regras continuam na trie. */
-    trie_encontrar(classificador->trie_origem, regra->origem)->num_regras--;
-    trie_encontrar(classificador->trie_destino, regra->destino)->num_regras--;
+    // Desconta a regra nas duas tries e apaga os nós que ficarem vazios (a raiz fica)
+
+    trie_remover(classificador->trie_origem, regra->origem, 0, true);
+    trie_remover(classificador->trie_destino, regra->destino, 0, true);
     classificador->num_regras--;
 
     if (tupla->tabela.num_regras == 0) {
@@ -260,7 +299,8 @@ static const Regra *classificar(const Classificador *classificador, const Pacote
         const Tupla *tupla = &classificador->tuplas[i];
 
         /* As tuplas estão em ordem de melhor_prioridade, então nenhuma das próximas vence.
-         * É > e não >=: no empate de prioridade, uma regra de id menor ainda pode vencer. */
+           É > e não >=: no empate de prioridade, uma regra de id menor ainda pode vencer. */
+
         if (parar_cedo && melhor != NULL && tupla->melhor_prioridade > melhor->prioridade)
             break;
 
@@ -287,7 +327,8 @@ const Regra *tss_classificar(const Classificador *classificador, const Pacote *p
     return classificar(classificador, pacote, TODOS_OS_TAMANHOS, TODOS_OS_TAMANHOS, true, consultas);
 }
 
-/* O algoritmo do artigo, sem as otimizações: consulta todas as tuplas, sem parar cedo. */
+// O algoritmo do artigo, sem as otimizações: consulta todas as tuplas, sem parar cedo
+
 const Regra *tss_classificar_basico(const Classificador *classificador, const Pacote *pacote, size_t *consultas)
 {
     return classificar(classificador, pacote, TODOS_OS_TAMANHOS, TODOS_OS_TAMANHOS, false, consultas);
@@ -301,7 +342,7 @@ const Regra *tss_classificar_com_poda(const Classificador *classificador, const 
     return classificar(classificador, pacote, tamanhos_origem, tamanhos_destino, true, consultas);
 }
 
-/* ---------- Invariantes ---------- */
+//Invariantes
 
 typedef struct {
     const Tupla *tupla;
@@ -354,5 +395,7 @@ bool tss_verificar(const Classificador *classificador)
 
     return regras == classificador->num_regras &&
            trie_contar_regras(classificador->trie_origem) == classificador->num_regras &&
-           trie_contar_regras(classificador->trie_destino) == classificador->num_regras;
+           trie_contar_regras(classificador->trie_destino) == classificador->num_regras &&
+           trie_sem_nos_vazios(classificador->trie_origem, true) &&
+           trie_sem_nos_vazios(classificador->trie_destino, true);
 }
