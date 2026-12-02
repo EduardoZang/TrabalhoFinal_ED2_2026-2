@@ -5,22 +5,25 @@ Trabalho final de **Estruturas de Dados II (GEX1210)**, UFFS, Campus Chapecó.
 - **Alunos:** Eduardo José Zang e Carlos Artur Piccoli
 - **Artigo:** V. Srinivasan, S. Suri, G. Varghese. *Packet Classification using Tuple Space Search*. ACM SIGCOMM, 1999.
 
+## Correspondência com o artigo
+ 
 | Artigo | Código |
 |---|---|
-| Tupla (tamanhos de prefixo) | Tupla.tamanho_origem, Tupla.tamanho_destino |
-| Uma hash por tupla | Tupla.tabela, com chave = pacote mascarado |
-| Busca básica | tss_classificar_basico: consulta todas as tuplas |
-| Tuple Pruning | tss_classificar_com_poda: as tries dizem quais tamanhos casam em cada campo, e só são consultadas tuplas (s,d) com os dois tamanhos presentes. Versão simplificada: filtra por tamanho em vez de cruzar listas de tuplas |
-| Extensão nossa | tss_classificar: tuplas em ordem de prioridade, para quando nenhuma restante pode vencer |
+| Tupla (tamanhos de prefixo) | `Tupla.tamanho_origem`, `Tupla.tamanho_destino` |
+| Uma hash por tupla | `Tupla.tabela`, com chave = pacote mascarado |
+| Busca básica | `tss_classificar_basico`: consulta todas as tuplas |
+| Tuple Pruning | `tss_classificar_com_poda`: as tries dizem quais tamanhos casam em cada campo, e só são consultadas as tuplas (s,d) com os dois tamanhos presentes. Versão simplificada: filtra por tamanho em vez de cruzar listas de tuplas |
+| Extensão nossa | `tss_classificar`: tuplas em ordem de prioridade; a busca para quando nenhuma restante pode vencer |
 | Rectangle Search | Não implementado |
  
-*Prioridade:* menor número vence; no empate, vence o menor id (regra_vence).
+**Prioridade:** o menor número vence; no empate, vence o menor id (`regra_vence`).
  
-## Invariantes (tss_verificar)
+## Invariantes (`tss_verificar`)
  
 - Nenhuma tupla vazia nem repetida, e todas as regras de uma tupla têm os tamanhos dela.
-- Tuplas em ordem crescente de melhor_prioridade, que é a menor prioridade entre as regras da tupla.
-- Total de regras igual nas tuplas, em num_regras e em cada trie.
+- Tuplas em ordem crescente de `melhor_prioridade`, que é a menor prioridade entre as regras da tupla.
+- O total de regras é o mesmo nas tuplas, em `num_regras` e em cada trie.
+- Nenhum nó das tries fica sem regras e sem filhos, exceto a raiz.
 ## Complexidade
  
 m = tuplas (≤ 1089), N = regras, W = 32 bits. Hipótese: consulta à hash O(1) esperado.
@@ -34,18 +37,20 @@ m = tuplas (≤ 1089), N = regras, W = 32 bits. Hipótese: consulta à hash O(1)
  
 ## Demonstração
  
-make tss_demo && ./tss_demo: roda o exemplo dos slides (5 regras, 4 tuplas) mostrando cada consulta e confere 1000 pacotes contra a busca linear. Para o pacote 10.1.9.9 → 192.168.1.10, a busca básica faz 4 consultas, a parando cedo faz 2 e a com poda faz 1.
+`make tss_demo && ./tss_demo` roda o exemplo dos slides (5 regras, 4 tuplas), mostrando cada consulta, e confere 1000 pacotes contra a busca linear. Para o pacote `10.1.9.9 → 192.168.1.10`, a busca básica faz 4 consultas, a parando cedo faz 2 e a com poda faz 1.
  
-## Extensão: liberar nós vazios da trie
+## Extensão: liberar os nós vazios da trie
  
-<!-- Em desenvolvimento -->
-tss_remover usa trie_remover, que apaga os nós que ficam sem regras e sem filhos (a raiz nunca é apagada). O custo continua O(W) por remoção.
-
+`tss_remover` usa `trie_remover`, que apaga os nós que ficam sem regras e sem filhos (a raiz nunca é apagada). O custo continua O(W) por remoção. Se uma inserção falha por falta de memória, os caminhos criados nas tries também são desfeitos.
+ 
+Resultado: depois de inserir e remover 10 mil regras, as tries ficam só com as 2 raízes. Sem a extensão, sobravam 133.821 nós.
+ 
 ## Como usar
  
 **O que precisa ter instalado:** `gcc` e `make`, em Linux ou WSL no Windows. Para rodar o experimento também precisa de `python3`. O `matplotlib`, usado para os gráficos, e o `valgrind` são opcionais.
  
 No Ubuntu/WSL dá para instalar tudo com:
+ 
 ```bash
 sudo apt install -y build-essential python3 python3-matplotlib valgrind
 ```
@@ -58,12 +63,12 @@ sudo apt install -y build-essential python3 python3-matplotlib valgrind
 | `make bench` | Roda o experimento (leva 1 a 2 minutos) e salva os resultados em `results/` |
  
 **Onde está cada coisa:**
+ 
 - `include/` e `src/`: o código principal
 - `src/main.c`: a demonstração
 - `tests/`: os testes
 - `bench/` e `scripts/`: o experimento
 - `results/`: os resultados que obtivemos
-
 ## Tabela hash
  
 Cada tupla tem a sua própria tabela hash. Cada posição da tabela guarda uma lista encadeada. Quando a tabela fica 75% cheia, ela dobra de tamanho para continuar rápida.
@@ -74,12 +79,13 @@ A função `tabela_verificar` confere se a tabela está organizada como deveria:
  
 ## Testes
  
-Os testes ficam em `tests/test_tss.c` e são executados com `make test`. Ao todo são 68.509 verificações, divididas em três grupos:
+Os testes ficam em `tests/test_tss.c` e são executados com `make test`. Ao todo são 70.527 verificações, divididas em quatro grupos:
  
 - **Exemplo dos slides:** confere se cada pacote cai na regra certa e quantas tabelas cada versão consulta.
 - **Casos extremos:** nenhuma regra cadastrada, regra que vale para qualquer endereço, regra para um único endereço, regras repetidas, empates de prioridade, remover uma regra que não existe e entradas inválidas.
+- **Extensão da trie:** remover uma regra apaga só o trecho dela na árvore, e remover todas deixa cada trie só com a raiz.
 - **Comparação com a busca linear:** a busca linear testa as regras uma por uma, então sabemos que ela está certa. Geramos milhares de regras e pacotes aleatórios e conferimos se as três versões do TSS sempre dão a mesma resposta que ela.
-Para ter certeza de que os testes pegam erros de verdade, colocamos 7 erros de propósito no código, um de cada vez. Os testes acusaram todos.
+Para ter certeza de que os testes pegam erros de verdade, colocamos 7 erros de propósito no código, um de cada vez, e os testes acusaram todos. Desligar a extensão da trie também faz os testes falharem.
  
 ## Experimento
  
@@ -92,9 +98,9 @@ Para ter certeza de que os testes pegam erros de verdade, colocamos 7 erros de p
   - **"uniforme":** bem variadas, que geram até 1089 tuplas, o pior caso para o TSS.
 - Cada medição foi repetida 5 vezes, e usamos a mediana.
 - Medimos só o tempo de classificar os pacotes, sem contar o tempo de gerar os dados.
-**Computador:** Processador Ryzen 5 5600G, WSL2, gcc 15.2.
+**Computador:** processador Ryzen 5 5600G, WSL2, gcc 15.2.
  
-Tempo médio para classificar um pacote:
+Tempo para classificar um pacote (mediana, em µs; 1 µs = um milionésimo de segundo):
  
 | Cenário | Linear | TSS básico | Parando cedo | Com poda |
 |---|---|---|---|---|
@@ -105,6 +111,7 @@ Tempo médio para classificar um pacote:
 A tabela completa e os gráficos estão em `results/`.
  
 **O que aprendemos:**
+ 
 - Com regras parecidas com as reais, o TSS foi cerca de **140 vezes mais rápido** que a busca linear.
 - Quando as regras geram muitas tuplas, o TSS básico pode ficar **mais lento** que a busca linear. Esse é o ponto fraco do método, e a poda resolve boa parte do problema.
 - Quando há poucas tuplas, a poda quase não ajuda, porque descer nas árvores também leva tempo.
@@ -120,8 +127,8 @@ A tabela completa e os gráficos estão em `results/`.
 
 ## Contribuições
  
-- **Carlos:** regras, busca linear, classificador (`tss`), demonstração e extensão da árvore.
-- **Eduardo Zang:** tabela hash, gerador, correções, testes, experimento e organização do repositório.
+- **Carlos:** regras, busca linear, classificador (`tss`) e demonstração.
+- **Eduardo Zang:** tabela hash, gerador, correções, testes, experimento, integração da extensão da trie e organização do repositório.
   
 ## Uso de IA
  
