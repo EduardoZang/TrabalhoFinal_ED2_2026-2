@@ -12,7 +12,7 @@ tss_bench: $(MODULOS) bench/bench.c $(CABECALHOS)
 
 # Experimento completo: CSV, tabela-resumo e gráficos em results/
 bench: tss_bench
-	./scripts/rodar_experimento.sh
+	bash scripts/rodar_experimento.sh
 
 tss_demo: $(MODULOS) src/main.c $(CABECALHOS)
 	$(CC) $(CFLAGS) -o $@ $(MODULOS) src/main.c
